@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Evaluator {
+
     private final Ast ast;
 
     public Evaluator(Ast ast) {
@@ -14,14 +15,13 @@ public class Evaluator {
     }
 
     private boolean isBoolean(LispValue value) {
-        if (value.isNil()) {
-            return true;                                      // F
-        }
         return value.getType() == LispValue.Type.SYMBOL
-                && "T".equals(value.getSymbol());              // T
+                && ("T".equals(value.getSymbol())
+                || "F".equals(value.getSymbol()));
     }
 
     public LispValue eval(int address, Environment environment) {
+
         if (ast.isAtom(address)) {
             String atom = ast.getAtom(address);
 
@@ -34,10 +34,9 @@ public class Evaluator {
             }
 
             if (atom.equalsIgnoreCase("F")) {
-                return LispValue.nil();
+                return LispValue.symbol("F");
             }
 
-            // Поиск значения переменной в текущем или родительском окружении
             return environment.lookup(atom);
         }
 
@@ -64,7 +63,6 @@ public class Evaluator {
                 return comparison(elements, environment, operator);
 
             case "CONS":
-                // Создание новой CONS-ячейки из двух вычисленных аргументов
                 return LispValue.cons(
                         eval(elements.get(1), environment),
                         eval(elements.get(2), environment));
@@ -89,31 +87,29 @@ public class Evaluator {
                 if (isTrue(condition)) {
                     return eval(elements.get(2), environment);
                 }
+
                 return eval(elements.get(3), environment);
             }
 
             case "LAMBDA":
-                // Создание функции с параметрами, телом и текущим окружением
                 return LispValue.function(
                         elements.get(1),
                         elements.get(2),
                         environment);
 
             case "LET":
-                // Создание локального окружения и вычисление выражения
                 return evalLet(elements, environment);
 
             case "LETREC":
-                // Создание окружения для рекурсивных функций
                 return evalLetRec(elements, environment);
 
             default:
-                // Вызов пользовательской функции
                 return evalFunctionCall(elements, environment);
         }
     }
 
     private LispValue quote(int address) {
+
         if (address == Ast.NIL) {
             return LispValue.nil();
         }
@@ -144,11 +140,11 @@ public class Evaluator {
             Environment environment,
             String operation) {
 
-        // Вычисление первого аргумента и проверка, что он является числом
-        BigInteger left = requireNumber(eval(elements.get(1), environment));
+        BigInteger left = requireNumber(
+                eval(elements.get(1), environment));
 
-        // Вычисление второго аргумента и проверка, что он является числом
-        BigInteger right = requireNumber(eval(elements.get(2), environment));
+        BigInteger right = requireNumber(
+                eval(elements.get(2), environment));
 
         switch (operation) {
             case "ADD":
@@ -166,16 +162,19 @@ public class Evaluator {
                 if (right.equals(BigInteger.ZERO)) {
                     throw new IllegalArgumentException("Деление на ноль");
                 }
+
                 return LispValue.number(left.divide(right));
 
             case "REM":
                 if (right.equals(BigInteger.ZERO)) {
                     throw new IllegalArgumentException("Деление на ноль");
                 }
+
                 return LispValue.number(left.remainder(right));
 
             default:
-                throw new IllegalStateException("Неизвестная арифметическая операция");
+                throw new IllegalStateException(
+                        "Неизвестная арифметическая операция");
         }
     }
 
@@ -185,7 +184,6 @@ public class Evaluator {
             String operation) {
 
         LispValue left = eval(elements.get(1), environment);
-
         LispValue right = eval(elements.get(2), environment);
 
         boolean result;
@@ -193,17 +191,19 @@ public class Evaluator {
         if (operation.equals("EQUAL")) {
             result = equal(left, right);
         } else {
-            result = requireNumber(left).compareTo(requireNumber(right)) <= 0;
+            result = requireNumber(left)
+                    .compareTo(requireNumber(right)) <= 0;
         }
 
         if (result) {
             return LispValue.symbol("T");
         }
 
-        return LispValue.nil();
+        return LispValue.symbol("F");
     }
 
     private boolean equal(LispValue left, LispValue right) {
+
         if (left.getType() != right.getType()) {
             return false;
         }
@@ -211,16 +211,20 @@ public class Evaluator {
         switch (left.getType()) {
             case NUMBER:
                 return left.getNumber().equals(right.getNumber());
+
             case SYMBOL:
                 return left.getSymbol().equals(right.getSymbol());
+
             case NIL:
                 return true;
+
             case CONS:
-                // Рекурсивное сравнение первых элементов и остатков списков
                 return equal(left.getHead(), right.getHead())
                         && equal(left.getTail(), right.getTail());
+
             case FUNCTION:
                 return left == right;
+
             default:
                 return false;
         }
@@ -231,6 +235,7 @@ public class Evaluator {
     }
 
     private LispValue cdr(LispValue value) {
+
         if (!value.isCons()) {
             throw new IllegalArgumentException("CDR: ожидается список");
         }
@@ -239,11 +244,12 @@ public class Evaluator {
     }
 
     private LispValue atom(LispValue value) {
+
         if (value.isAtom()) {
             return LispValue.symbol("T");
         }
 
-        return LispValue.nil();
+        return LispValue.symbol("F");
     }
 
     private LispValue evalLet(
@@ -252,27 +258,22 @@ public class Evaluator {
 
         Environment local = new Environment(environment);
 
-        //списки имен и их значений
         List<String> names = new ArrayList<>();
         List<LispValue> values = new ArrayList<>();
 
-        // Получение переменных и вычисление их значений
         for (int i = 2; i < elements.size(); i++) {
-            // Одно объявление: имя, значение
+
             List<Integer> binding = ast.getElements(elements.get(i));
 
-            // Имя переменной
             names.add(ast.getAtom(binding.get(0)));
-            // Значение вычисляем в СТАРОМ environment
+
             values.add(eval(binding.get(1), environment));
         }
 
-        // Добавление переменных в новое окружение
         for (int i = 0; i < names.size(); i++) {
             local.define(names.get(i), values.get(i));
         }
 
-        // Вычисление основного выражения
         return eval(elements.get(1), local);
     }
 
@@ -283,102 +284,118 @@ public class Evaluator {
         Environment local = new Environment(environment);
 
         for (int i = 2; i < elements.size(); i++) {
-            //  // Получаем одно объявление: имя, значение
+
             List<Integer> binding = ast.getElements(elements.get(i));
 
-            // Имя функции типо "SUM"
             String name = ast.getAtom(binding.get(0));
 
-            // Разбираем (LAMBDA ...) на части: LAMBDA, параметры, тело
             List<Integer> lambda = ast.getElements(binding.get(1));
 
-            // Кладём функцию в local; окружение = local → функция видит себя → рекурсия
             local.define(
                     name,
-                    LispValue.function(lambda.get(1), lambda.get(2), local));
+                    LispValue.function(
+                            lambda.get(1),
+                            lambda.get(2),
+                            local));
         }
 
         return eval(elements.get(1), local);
     }
 
-    /// Вызов пользовательской функции
     private LispValue evalFunctionCall(
             List<Integer> elements,
             Environment environment) {
 
         String name = ast.getAtom(elements.get(0));
 
-        // Поиск функции в текущем или родительском окружении
         LispValue function = environment.lookup(name);
 
         if (!function.isFunction()) {
-            throw new IllegalArgumentException(name + " не является функцией");
+            throw new IllegalArgumentException(
+                    name + " не является функцией");
         }
 
-        List<Integer> parameters = ast.getElements(function.getParameters());
+        List<Integer> parameters =
+                ast.getElements(function.getParameters());
 
         int expected = parameters.size();
+
         int actual = elements.size() - 1;
 
         if (expected != actual) {
             throw new IllegalArgumentException(
-                    "Функция " + name + ": ожидалось аргументов "
-                            + expected + ", получено " + actual);
+                    "Функция " + name
+                            + ": ожидалось аргументов "
+                            + expected
+                            + ", получено " + actual);
         }
 
-        Environment local = new Environment(function.getEnvironment());
+        Environment local =
+                new Environment(function.getEnvironment());
 
-        // Передача аргументов в параметры функции
         for (int i = 0; i < expected; i++) {
-            String parameter = ast.getAtom(parameters.get(i)); //SUM например
 
-            LispValue value = eval(elements.get(i + 1), environment);
+            String parameter = ast.getAtom(parameters.get(i));
 
-            // Сохранение значения аргумента под именем параметра
+            LispValue value =
+                    eval(elements.get(i + 1), environment);
+
             local.define(parameter, value);
         }
 
         return eval(function.getBody(), local);
     }
 
-
     private BigInteger requireNumber(LispValue value) {
+
         if (!value.isNumber()) {
-            throw new IllegalArgumentException("Ожидалось числовое значение");
+            throw new IllegalArgumentException(
+                    "Ожидалось числовое значение");
         }
 
         return value.getNumber();
     }
 
     private boolean isTrue(LispValue value) {
-        return !value.isNil();
+        return value.getType() == LispValue.Type.SYMBOL
+                && "T".equals(value.getSymbol());
     }
 
     public int toAst(LispValue value) {
+
         switch (value.getType()) {
             case NUMBER:
                 return ast.createAtom(value.getNumber().toString());
+
             case SYMBOL:
                 return ast.createAtom(value.getSymbol());
+
             case NIL:
                 return Ast.NIL;
+
             case CONS:
                 int tail = Ast.NIL;
+
                 List<LispValue> elements = value.toList();
 
-                //восстан-м список в обратном порядке
                 for (int i = elements.size() - 1; i >= 0; i--) {
-                    //преобразуем элемент и добавляем в начало списка
-                    tail = ast.createCons(toAst(elements.get(i)), tail);
+                    tail = ast.createCons(
+                            toAst(elements.get(i)), tail);
                 }
 
                 return tail;
+
             case FUNCTION:
                 int lambda = ast.createAtom("LAMBDA");
-                int body = ast.createCons(value.getBody(), Ast.NIL);
-                int parameters = ast.createCons(value.getParameters(), body);
+
+                int body = ast.createCons(
+                        value.getBody(), Ast.NIL);
+
+                int parameters = ast.createCons(
+                        value.getParameters(), body);
 
                 return ast.createCons(lambda, parameters);
+
             default:
                 return Ast.NIL;
         }
