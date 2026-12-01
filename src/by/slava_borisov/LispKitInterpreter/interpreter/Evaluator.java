@@ -108,12 +108,15 @@ public class Evaluator {
         }
     }
 
+    ///QUOTE: получение значения без вычисления выражения
     private LispValue quote(int address) {
 
+        //возвращаем пустой список, если адрес соответствует NIL
         if (address == Ast.NIL) {
             return LispValue.nil();
         }
 
+        //если элемент является атомом, определяем его тип
         if (ast.isAtom(address)) {
             String value = ast.getAtom(address);
 
@@ -124,10 +127,13 @@ public class Evaluator {
             return LispValue.symbol(value);
         }
 
+        //получаем адреса элементов списка
         List<Integer> elements = ast.getElements(address);
 
         LispValue result = LispValue.nil();
 
+        //рекурсивно преобразуем элементы в значения и собираем список справа налево,
+        //чтобы сохранить исходный порядок элементов
         for (int i = elements.size() - 1; i >= 0; i--) {
             result = LispValue.cons(quote(elements.get(i)), result);
         }
@@ -173,8 +179,7 @@ public class Evaluator {
                 return LispValue.number(left.remainder(right));
 
             default:
-                throw new IllegalStateException(
-                        "Неизвестная арифметическая операция");
+                throw new IllegalStateException("Неизвестная арифметическая операция");
         }
     }
 
@@ -252,6 +257,7 @@ public class Evaluator {
         return LispValue.symbol("F");
     }
 
+    ///LET
     private LispValue evalLet(
             List<Integer> elements,
             Environment environment) {
@@ -261,6 +267,7 @@ public class Evaluator {
         List<String> names = new ArrayList<>();
         List<LispValue> values = new ArrayList<>();
 
+        //получение имён переменных и вычисление их значений в исходном окружении
         for (int i = 2; i < elements.size(); i++) {
 
             List<Integer> binding = ast.getElements(elements.get(i));
@@ -270,19 +277,25 @@ public class Evaluator {
             values.add(eval(binding.get(1), environment));
         }
 
+        //связывание имён переменных с вычисленными значениями в локальном окружении
         for (int i = 0; i < names.size(); i++) {
             local.define(names.get(i), values.get(i));
         }
 
+        //вычисление основного выражения в сформированном локальном окружении
         return eval(elements.get(1), local);
     }
 
+
+    ///Вычисление блока рекурсивных определений LETREC
     private LispValue evalLetRec(
             List<Integer> elements,
             Environment environment) {
 
+        //создание локального окружения для рекурсивных функций
         Environment local = new Environment(environment);
 
+        //разбор определений рекурсивных функций
         for (int i = 2; i < elements.size(); i++) {
 
             List<Integer> binding = ast.getElements(elements.get(i));
@@ -291,6 +304,8 @@ public class Evaluator {
 
             List<Integer> lambda = ast.getElements(binding.get(1));
 
+            //создание функции с её параметрами, телом и локальным окружением,
+            //чтобы она могла обращаться к себе и другим рекурсивным функциям
             local.define(
                     name,
                     LispValue.function(
@@ -299,27 +314,28 @@ public class Evaluator {
                             local));
         }
 
+        //вычисление основного выражения в окружении рекурсивных определений
         return eval(elements.get(1), local);
     }
 
+    ///Вычисление вызова пользовательской функции
     private LispValue evalFunctionCall(
             List<Integer> elements,
             Environment environment) {
 
+        //поиск вызываемой функции в текущем окружении
         String name = ast.getAtom(elements.get(0));
-
         LispValue function = environment.lookup(name);
 
         if (!function.isFunction()) {
-            throw new IllegalArgumentException(
-                    name + " не является функцией");
+            throw new IllegalArgumentException(name + " не является функцией");
         }
 
-        List<Integer> parameters =
-                ast.getElements(function.getParameters());
+        //получение списка формальных параметров функции
+        List<Integer> parameters = ast.getElements(function.getParameters());
 
+        //сравнение количества формальных параметров и фактических аргументов
         int expected = parameters.size();
-
         int actual = elements.size() - 1;
 
         if (expected != actual) {
@@ -330,27 +346,26 @@ public class Evaluator {
                             + ", получено " + actual);
         }
 
-        Environment local =
-                new Environment(function.getEnvironment());
+        Environment local = new Environment(function.getEnvironment());
 
+        //вычисление аргументов в текущем окружении и связывание их с параметрами
         for (int i = 0; i < expected; i++) {
 
             String parameter = ast.getAtom(parameters.get(i));
 
-            LispValue value =
-                    eval(elements.get(i + 1), environment);
+            LispValue value = eval(elements.get(i + 1), environment);
 
             local.define(parameter, value);
         }
 
+        //вычисление тела функции в сформированном локальном окружении
         return eval(function.getBody(), local);
     }
 
     private BigInteger requireNumber(LispValue value) {
 
         if (!value.isNumber()) {
-            throw new IllegalArgumentException(
-                    "Ожидалось числовое значение");
+            throw new IllegalArgumentException("Ожидалось числовое значение");
         }
 
         return value.getNumber();
